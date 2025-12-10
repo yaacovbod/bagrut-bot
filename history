@@ -1,0 +1,71 @@
+import streamlit as st
+import google.generativeai as genai
+
+# 1. הגדרת המפתח (נכניס אותו בהמשך בהגדרות האתר)
+# אבל לצורך בדיקה ראשונית אתה יכול להדביק אותו כאן במקום st.secrets
+api_key = st.secrets["GOOGLE_API_KEY"]
+genai.configure(api_key=api_key)
+
+# 2. הגדרת המודל
+generation_config = {
+  "temperature": 0.2, # דיוק גבוה
+  "top_p": 0.95,
+  "top_k": 64,
+  "max_output_tokens": 8192,
+}
+
+model = genai.GenerativeModel(
+  model_name="gemini-1.5-flash", # מודל מהיר וחינמי
+  generation_config=generation_config,
+)
+
+# 3. הגדרת החומר וההוראות
+# כאן מדביקים את כל החומר מה-PDF כטקסט פשוט
+context_material = """
+הדבק כאן את תוכן הסיכומים שלך.
+למשל: המרד הגדול פרץ בשנת 66 לספירה...
+"""
+
+system_instruction = f"""
+אתה מורה מומחה להכנה לבגרות.
+התבסס אך ורק על החומר הבא:
+{context_material}
+
+הנחיות לתשובה:
+1. ענה בעברית ברורה.
+2. הקפד על מבנה תשובה של בגרות (טענה, נימוק, דוגמה).
+3. אם המידע לא מופיע בחומר למעלה, כתוב "זה לא בחומר הלימוד".
+"""
+
+# 4. בניית ממשק הצ'אט
+st.title("בוט הכנה לבגרות 🎓")
+st.write("שאל אותי כל שאלה על החומר לבחינה!")
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# הצגת היסטוריית שיחה
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+# קבלת שאלה מהתלמיד
+if prompt := st.chat_input("הקלד את השאלה כאן..."):
+    # הוספת שאלת התלמיד למסך
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    # שליחה לג'מיני
+    try:
+        chat = model.start_chat(history=[])
+        # שולחים את ההנחיה + השאלה
+        full_prompt = system_instruction + "\n\nהשאלה של התלמיד: " + prompt
+        response = chat.send_message(full_prompt)
+        
+        # הוספת התשובה למסך
+        st.session_state.messages.append({"role": "assistant", "content": response.text})
+        with st.chat_message("assistant"):
+            st.markdown(response.text)
+    except Exception as e:
+        st.error(f"שגיאה: {e}")
